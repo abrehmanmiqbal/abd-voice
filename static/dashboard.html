@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Staff dashboard</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%235eead4'/%3E%3Cpath d='M3 12h4l2-7 4 14 2-7h6' stroke='%2304120f' stroke-width='2' fill='none'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/static/app.css">
+<style>
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;margin-bottom:18px}
+.stat{padding:18px 20px}.stat small{display:block;font:11px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--mute)}
+.stat b{display:block;font-size:34px;letter-spacing:-.03em;line-height:1.15;background:linear-gradient(120deg,var(--a),var(--b));-webkit-background-clip:text;background-clip:text;color:transparent;font-variant-numeric:tabular-nums}
+.spark{display:flex;align-items:flex-end;gap:5px;height:44px;margin-top:6px}.spark i{flex:1;background:linear-gradient(var(--a),rgba(94,234,212,.2));border-radius:3px 3px 0 0;min-height:3px}
+.bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+.bar input{flex:1;min-width:220px;background:rgba(5,8,13,.7);border:1px solid var(--line);border-radius:999px;padding:12px 18px;color:var(--ink);font:inherit}
+.keybox{display:none;padding:16px 20px;margin-bottom:14px;border-color:rgba(165,180,252,.4)}.keybox.show{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.keybox input{flex:1;min-width:200px;background:rgba(5,8,13,.7);border:1px solid var(--line);border-radius:999px;padding:10px 16px;color:var(--ink);font:inherit}
+.tablewrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;min-width:720px}
+th{font:11px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--mute);text-align:left;padding:14px 18px;border-bottom:1px solid var(--line);font-weight:500}
+td{padding:14px 18px;border-bottom:1px solid var(--line);font-size:15px}
+tr.row{cursor:pointer;transition:background .15s}tr.row:hover,tr.row:focus{background:rgba(94,234,212,.06);outline:none}
+td.mono{font-family:var(--mono);font-size:13px;color:var(--mute)}
+.tag{font:11px var(--mono);padding:3px 9px;border:1px solid var(--line);border-radius:999px;color:var(--mute)}.tag.voice-phone{color:var(--a);border-color:rgba(94,234,212,.4)}.tag.voice-web{color:var(--b);border-color:rgba(165,180,252,.4)}
+.state{padding:44px 20px;text-align:center;color:var(--mute)}
+.pager{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;font-size:14px;color:var(--mute)}
+dialog{background:#0b1119;color:var(--ink);border:1px solid var(--line);border-radius:22px;padding:0;width:min(520px,92vw);box-shadow:0 40px 80px -20px #000}
+dialog::backdrop{background:rgba(2,4,8,.7);backdrop-filter:blur(4px)}
+.dhead{display:flex;justify-content:space-between;align-items:center;padding:20px 24px;border-bottom:1px solid var(--line)}.dhead h2{margin:0;font-size:20px}
+.dbody{padding:8px 24px 6px;max-height:60vh;overflow:auto}.drow{display:flex;justify-content:space-between;gap:16px;padding:11px 0;border-bottom:1px solid var(--line);font-size:14.5px}.drow span{color:var(--mute)}.drow b{font-weight:500;text-align:right;word-break:break-word}
+.dfoot{display:flex;gap:10px;justify-content:flex-end;padding:18px 24px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="mark"><svg viewBox="0 0 24 24" fill="none"><path d="M3 12h4l2-7 4 14 2-7h6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+    <span class="brand" id="brand">Dashboard</span><span class="pill">Staff dashboard</span><span class="sp"></span>
+    <a class="navlink" href="/">Voice agent</a>
+  </header>
+
+  <section class="panel keybox" id="keybox"><span>This server requires an API key.</span><input id="keyIn" type="password" placeholder="X-API-Key" autocomplete="off"><button class="btn primary" id="keySave">Unlock</button></section>
+
+  <section class="stats" aria-label="Summary">
+    <div class="panel stat"><small>Patients</small><b id="sTotal">-</b></div>
+    <div class="panel stat"><small>Today</small><b id="sToday">-</b></div>
+    <div class="panel stat"><small>By phone</small><b id="sPhone">-</b></div>
+    <div class="panel stat"><small>By browser</small><b id="sWeb">-</b></div>
+    <div class="panel stat"><small>Last 7 days</small><div class="spark" id="spark" aria-hidden="true"></div></div>
+  </section>
+
+  <div class="bar"><label class="sr" for="q">Search patients</label><input id="q" type="search" placeholder="Search name, city or phone"><button class="btn" id="refresh">Refresh</button></div>
+
+  <section class="panel">
+    <div class="tablewrap"><table><thead><tr><th>Patient</th><th>Date of birth</th><th>Phone</th><th>City</th><th>Source</th><th>Registered</th></tr></thead><tbody id="rows"></tbody></table></div>
+    <div class="state" id="state">Loading…</div>
+    <div class="pager"><span id="count"></span><span><button class="btn" id="prev">Previous</button> <button class="btn" id="nextp">Next</button></span></div>
+  </section>
+</div>
+
+<dialog id="dlg"><div class="dhead"><h2 id="dName"></h2><button class="btn" id="dClose" aria-label="Close">Close</button></div><div class="dbody" id="dBody"></div><div class="dfoot"><button class="btn danger" id="dDelete">Delete patient</button></div></dialog>
+
+<script>
+const $=s=>document.getElementById(s),PAGE=15;let offset=0,total=0,current=null,timer=null;
+const headers=()=>{const k=sessionStorage.getItem('apikey');return k?{'X-API-Key':k}:{}};
+async function api(path,opt={}){
+  const r=await fetch(path,{...opt,headers:{...(opt.headers||{}),...headers()}});
+  if(r.status===401){$('keybox').classList.add('show');throw new Error('auth')}
+  const d=await r.json();if(!r.ok)throw new Error(typeof d.error==='string'?d.error:'Request failed');return d;
+}
+const t=(tag,txt,cls)=>{const e=document.createElement(tag);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e};
+const phone=p=>p&&p.length===10?`(${p.slice(0,3)}) ${p.slice(3,6)}-${p.slice(6)}`:(p||'');
+const when=s=>s?new Date(s).toLocaleString([], {dateStyle:'medium',timeStyle:'short'}):'';
+
+fetch('/api/config').then(r=>r.json()).then(c=>{$('brand').textContent=c.brand;document.title=c.brand+' | Staff dashboard'});
+
+async function stats(){
+  try{const s=(await api('/patients/stats')).data;
+    $('sTotal').textContent=s.total;$('sToday').textContent=s.today;$('sPhone').textContent=s.by_source['voice-phone']||0;$('sWeb').textContent=s.by_source['voice-web']||0;
+    const max=Math.max(1,...s.last_7_days.map(d=>d.count));$('spark').replaceChildren(...s.last_7_days.map(d=>{const i=t('i');i.style.height=(8+d.count/max*92)+'%';i.title=d.date+': '+d.count;return i}));
+  }catch(e){}
+}
+async function load(){
+  const state=$('state');state.hidden=false;state.textContent='Loading…';$('rows').replaceChildren();
+  try{
+    const d=await api(`/patients?limit=${PAGE}&offset=${offset}&q=${encodeURIComponent($('q').value.trim())}`);
+    total=d.meta.total;
+    if(!d.data.length){state.textContent=$('q').value?'No patients match that search.':'No patients yet. Register one with the voice agent or the API.'}
+    else{state.hidden=true;$('rows').replaceChildren(...d.data.map(p=>{
+      const tr=t('tr',null,'row');tr.tabIndex=0;
+      tr.append(t('td',p.first_name+' '+p.last_name),t('td',p.date_of_birth,'mono'),t('td',phone(p.phone_number),'mono'),t('td',p.city+', '+p.state));
+      const s=t('td');s.append(t('span',p.source,'tag '+p.source));tr.append(s,t('td',when(p.created_at),'mono'));
+      tr.onclick=()=>open(p);tr.onkeydown=e=>{if(e.key==='Enter')open(p)};return tr}))}
+    $('count').textContent=total?`${offset+1}-${Math.min(offset+PAGE,total)} of ${total}`:'';
+    $('prev').disabled=offset===0;$('nextp').disabled=offset+PAGE>=total;
+  }catch(e){state.textContent=e.message==='auth'?'Enter the API key above to view patients.':'Could not load patients: '+e.message}
+}
+function open(p){
+  current=p;$('dName').textContent=p.first_name+' '+p.last_name;
+  const rows=[['Patient ID',p.patient_id],['Date of birth',p.date_of_birth],['Sex',p.sex],['Phone',phone(p.phone_number)],['Email',p.email],
+    ['Address',[p.address_line_1,p.address_line_2,p.city+', '+p.state+' '+p.zip_code].filter(Boolean).join(', ')],['Language',p.preferred_language],
+    ['Insurance',[p.insurance_provider,p.insurance_member_id].filter(Boolean).join(' / ')],['Emergency contact',[p.emergency_contact_name,phone(p.emergency_contact_phone)].filter(Boolean).join(' / ')],
+    ['Source',p.source],['Registered',when(p.created_at)],['Updated',when(p.updated_at)]];
+  $('dBody').replaceChildren(...rows.filter(r=>r[1]).map(([k,v])=>{const d=t('div',null,'drow');d.append(t('span',k),t('b',v));return d}));
+  $('dlg').showModal();
+}
+$('dClose').onclick=()=>$('dlg').close();
+$('dDelete').onclick=async()=>{
+  if(!current||!confirm(`Delete ${current.first_name} ${current.last_name}? The record is soft-deleted and kept in the audit trail.`))return;
+  try{await api('/patients/'+current.patient_id,{method:'DELETE'});$('dlg').close();stats();load()}catch(e){alert('Delete failed: '+e.message)}
+};
+$('q').oninput=()=>{clearTimeout(timer);timer=setTimeout(()=>{offset=0;load()},250)};
+$('refresh').onclick=()=>{stats();load()};
+$('prev').onclick=()=>{offset=Math.max(0,offset-PAGE);load()};$('nextp').onclick=()=>{offset+=PAGE;load()};
+$('keySave').onclick=()=>{sessionStorage.setItem('apikey',$('keyIn').value.trim());$('keybox').classList.remove('show');stats();load()};
+stats();load();
+</script>
+</body>
+</html>
