@@ -76,3 +76,15 @@ TOOLS = [
         ["language"],
     ),
 ]
+
+# Browser calls only: lets the UI fill the intake chart live. It writes nothing to the database.
+NOTE_DETAILS = _fn(
+    "note_details",
+    "Note details the caller just gave, so they appear on the on-screen chart. Does not save anything.",
+    dict(_PATIENT_FIELDS),
+    [],
+)
+
+
+def tools_for(channel: str) -> list:
+    return [NOTE_DETAILS, *TOOLS] if channel == "web" else TOOLS

@@ -43,7 +43,16 @@ async def chat(body: ChatIn):
         raise _llm_error(exc) from exc
     if turn.end_call:
         store.drop(session.id)
-    return {"reply": turn.reply, "result": turn.result, "ended": turn.end_call, "language": session.language}
+    return {
+        "reply": turn.reply,
+        "result": turn.result,
+        "ended": turn.end_call,
+        "language": session.language,
+        "emergency": turn.emergency,
+        "chart": session.chart,
+        "invalid": session.invalid,
+        "stage": agent.stage_of(session, turn.reply, turn.result is not None),
+    }
 
 
 @router.post("/transcribe")

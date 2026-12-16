@@ -4,12 +4,14 @@ A voice AI agent that registers patients. A caller talks naturally, by phone or 
 
 The interesting part is not the chat. It is the set of **server-side guards that do not trust the model**: a language model can be talked into saving the wrong thing, leaking a record, or ignoring a read-back, so the code checks those things itself.
 
-![stack](https://img.shields.io/badge/FastAPI-SQLAlchemy-5eead4) ![tests](https://img.shields.io/badge/tests-43%20passing-5eead4)
+![stack](https://img.shields.io/badge/FastAPI-SQLAlchemy-5eead4) ![tests](https://img.shields.io/badge/tests-45%20passing-5eead4)
 
 ## What it does
 
 - Natural, multi-turn intake ("Ava"). One question at a time, accepts several fields in one answer, handles corrections and start-overs.
-- Works on a **phone call** (Twilio webhooks) and in the **browser** (hands-free or tap-to-talk, live transcript, audio-reactive orb).
+- Works on a **phone call** (Twilio webhooks) and in the **browser** (hands-free or tap-to-talk, live transcript, a 3D voice core that moves with the audio).
+- **Live intake chart:** fields fill in as the caller speaks and are validated on the spot, with the safety steps (details, read-back, caller's yes, saved) shown on screen. The chart only holds what was said in this call.
+- **Scripted demo:** "Watch a demo" plays a fictional registration without an API key or any AI call.
 - Spanish: the agent can switch the call to Spanish, including the telephony voice and speech recognition language.
 - REST API for patients, plus a **staff dashboard** (search, pagination, detail view, soft delete, 7-day activity).
 - Every record notes where it came from: `voice-phone`, `voice-web` or `api`.
@@ -98,7 +100,7 @@ Interactive docs at `/docs`.
 ## Tests
 
 ```bash
-pytest -q          # 43 tests, no network, no real LLM
+pytest -q          # 45 tests, no network, no real LLM
 ruff check app tests
 ```
 
@@ -130,5 +132,5 @@ app/
   security.py        auth, rate limit, signatures, headers
   routes_patients.py routes_agent.py sessions.py seed.py config.py logging_utils.py
 static/              browser voice UI and staff dashboard
-tests/               43 tests
+tests/               45 tests
 ```

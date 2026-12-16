@@ -18,6 +18,8 @@ class Session:
     verified_patient_id: str | None = None
     verify_failures: int = 0
     turns: int = 0
+    chart: dict = field(default_factory=dict)  # what the caller said in THIS call
+    invalid: dict = field(default_factory=dict)
     last_active: float = field(default_factory=time.time)
 
     @property

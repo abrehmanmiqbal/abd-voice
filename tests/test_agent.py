@@ -214,3 +214,29 @@ def test_session_ttl_and_cap(monkeypatch):
     for _ in range(2100):
         store.create("web")
     assert len(store) <= 2000
+
+
+# ------------------------------------------------------------------ live chart
+
+
+async def test_note_details_fills_chart_flags_bad_values_and_saves_nothing(fake):
+    s = new_session()
+    fake([call("note_details", first_name="Maria", zip_code="12"), say("Could you repeat the ZIP?")])
+    await agent.run_turn(s, "Maria, zip 12")
+    assert s.chart == {"first_name": "Maria", "zip_code": "12"} and "zip_code" in s.invalid and rows() == []
+    fake([call("note_details", zip_code="30303"), say("Got it.")])
+    await agent.run_turn(s, "30303")
+    assert s.invalid == {} and s.chart["zip_code"] == "30303"
+
+
+def test_chart_tool_is_browser_only_and_stage_tracks_readback():
+    from app.tools import tools_for
+
+    assert "note_details" in [t["function"]["name"] for t in tools_for("web")]
+    assert "note_details" not in [t["function"]["name"] for t in tools_for("phone")]
+    s = new_session()
+    assert agent.stage_of(s, READBACK, False) == "collecting"
+    s.chart.update(REG)
+    assert agent.stage_of(s, READBACK, False) == "readback"
+    assert agent.stage_of(s, "What is your email?", False) == "collecting"
+    assert agent.stage_of(s, "Done", True) == "saved"

@@ -2,248 +2,69 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Voice patient registration</title>
-<meta name="description" content="An AI voice agent that registers patients by phone or browser, with server-side confirmation and identity checks.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%235eead4'/%3E%3Cpath d='M3 12h4l2-7 4 14 2-7h6' stroke='%2304120f' stroke-width='2' fill='none'/%3E%3C/svg%3E">
+<title>Voice front desk</title>
+<meta name="description" content="A voice AI front desk that registers patients and fills the intake chart as they speak. Nothing is saved without a spoken yes.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='12' fill='%230c1b3d'/%3E%3Cpath d='M3 12h4l2-6 4 12 2-6h6' stroke='%23fff' stroke-width='2' fill='none'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/static/app.css">
-<style>
-.grid{display:grid;grid-template-columns:1.05fr 1fr;gap:20px}
-@media(max-width:900px){.grid{grid-template-columns:1fr}}
-.stage{padding:clamp(22px,4vw,40px);display:flex;flex-direction:column;align-items:center;text-align:center;gap:14px;min-height:560px}
-.timer{font:13px var(--mono);color:var(--mute);height:18px;letter-spacing:.12em}
-.orbwrap{position:relative;width:min(300px,70vw);aspect-ratio:1;margin:6px 0}
-.orbwrap canvas{width:100%;height:100%;display:block}
-.status{font-size:22px;font-weight:650;letter-spacing:-.02em;margin-top:2px}
-.detail{color:var(--mute);max-width:36ch;min-height:48px;font-size:15px}
-.controls{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
-.chips{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
-.chip{font-size:13px;padding:7px 13px;border:1px solid var(--line);border-radius:999px;background:rgba(94,234,212,.05);color:var(--ink)}
-.chip:hover{border-color:var(--a)}
-.textrow{display:flex;gap:8px;width:100%;max-width:420px}
-.textrow input{flex:1;background:rgba(5,8,13,.7);border:1px solid var(--line);border-radius:999px;padding:12px 18px;color:var(--ink);font:inherit}
-.note{font-size:12.5px;color:var(--mute);max-width:46ch;margin-top:auto}
-.side{display:flex;flex-direction:column;gap:20px}
-.tpanel{padding:22px;display:flex;flex-direction:column;min-height:420px;flex:1}
-.thead{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
-.thead h2{margin:0;font-size:15px;font:600 13px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--a)}
-.thead span{font:12px var(--mono);color:var(--mute)}
-.log{flex:1;overflow-y:auto;max-height:440px;display:flex;flex-direction:column;gap:10px;padding-right:4px}
-.empty{color:var(--mute);font-size:14px;margin:auto;text-align:center;max-width:30ch}
-.msg{max-width:88%;padding:11px 15px;border-radius:16px;font-size:15px;line-height:1.45;animation:in .3s ease both}
-@keyframes in{from{opacity:0;transform:translateY(8px)}}
-.msg b{display:block;font:600 11px var(--mono);letter-spacing:.12em;text-transform:uppercase;margin-bottom:3px;opacity:.7}
-.msg.agent{background:rgba(94,234,212,.08);border:1px solid rgba(94,234,212,.22);align-self:flex-start}
-.msg.user{background:rgba(165,180,252,.10);border:1px solid rgba(165,180,252,.25);align-self:flex-end}
-.msg.err{background:rgba(251,113,133,.09);border:1px solid rgba(251,113,133,.3);align-self:center;font-size:14px}
-.ticket{display:none;padding:20px 22px;border-color:rgba(94,234,212,.45)}
-.ticket.show{display:block;animation:in .4s ease both}
-.ticket h3{margin:0 0 12px;font-size:16px;display:flex;gap:10px;align-items:center}
-.ticket .dot{width:9px;height:9px;border-radius:50%;background:var(--a);box-shadow:0 0 12px var(--a)}
-.row{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--line);font-size:14px}.row span{color:var(--mute)}.row b{font-family:var(--mono);font-weight:500}
-</style>
+<link rel="stylesheet" href="/static/call.css">
 </head>
 <body>
 <div class="wrap">
   <header class="top">
-    <div class="mark"><svg viewBox="0 0 24 24" fill="none"><path d="M3 12h4l2-7 4 14 2-7h6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+    <div class="mark"><svg viewBox="0 0 24 24" fill="none"><path d="M3 12h4l2-7 4 14 2-7h6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
     <span class="brand" id="brand">Voice</span>
-    <span class="pill live">AI patient registration</span>
+    <span class="pill" id="health"><i></i><span id="healthText">Front desk online</span></span>
     <span class="sp"></span>
     <a class="navlink" href="/dashboard">Staff dashboard</a>
   </header>
 
-  <div class="grid">
-    <section class="panel stage" aria-label="Voice call">
-      <div class="timer" id="timer" aria-hidden="true"></div>
-      <div class="orbwrap"><canvas id="orb" width="600" height="600" aria-hidden="true"></canvas></div>
-      <div class="status" id="status" role="status" aria-live="polite">Ready when you are</div>
-      <div class="detail" id="detail">Register as a new patient by talking naturally. Nothing is saved until you confirm it out loud.</div>
-      <div class="controls" id="entry">
-        <button class="btn primary" id="startCall"><svg viewBox="0 0 24 24" fill="none"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.9.6 2.8.7a2 2 0 0 1 1.7 2z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Start call</button>
-        <button class="btn" id="startTap">Tap to talk mode</button>
+  <main class="grid">
+    <section class="stage panel" id="stage" aria-label="Voice call" data-state="idle">
+      <div class="stage-top">
+        <span class="state" id="status" role="status">Ready</span>
+        <span class="timer" id="timer"></span>
       </div>
-      <div class="controls" id="active" hidden>
-        <button class="btn" id="mic" hidden>Tap to talk</button>
-        <button class="btn danger" id="end">End call</button>
+      <div class="core"><canvas id="core" aria-hidden="true"></canvas></div>
+      <div class="caption" aria-live="polite">
+        <h1 id="caption">Say hello.<br><em>We’ll do the paperwork.</em></h1>
+        <p id="heard" class="heard"></p>
       </div>
-      <form class="textrow" id="textForm" hidden><label class="sr" for="textIn">Type a message</label><input id="textIn" autocomplete="off" placeholder="…or type instead of speaking"><button class="btn" type="submit">Send</button></form>
-      <div class="chips" id="chips" hidden>
-        <button class="chip" data-q="Hi, I'd like to register as a new patient.">New patient</button>
-        <button class="chip" data-q="I'm already registered and want to update my information.">Update my info</button>
-        <button class="chip" data-q="Hablo español, ¿me puede ayudar?">Hablo español</button>
+      <div class="dock">
+        <div class="row" id="entry">
+          <button class="btn primary" id="startCall"><svg viewBox="0 0 24 24" fill="none"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3zM19 10v2a7 7 0 0 1-14 0v-2M12 19v3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Start call</button>
+          <button class="btn" id="startTap">Tap to talk</button>
+          <button class="btn" id="demo">▶ Watch a demo</button>
+        </div>
+        <div class="row" id="confirmRow" hidden><button class="btn ok" data-q="Yes, that's right.">✓ Yes, that’s right</button><button class="btn" data-q="No, something needs to change.">Change something</button></div>
+        <div class="row" id="active" hidden><button class="btn ink" id="mic" hidden>Tap to talk</button><button class="btn danger" id="end">End call</button></div>
+        <form class="type" id="textForm" hidden><label class="sr" for="textIn">Type a message</label><input id="textIn" autocomplete="off" placeholder="…or type your answer"><button class="btn" type="submit">Send</button></form>
+        <p class="fine">AI assistant, not a medical service. Use fictional details in this demo.</p>
       </div>
-      <p class="note">This is an AI assistant, and the demo is not a medical service. Please use fictional details, for example a 555 phone number.</p>
     </section>
 
-    <div class="side">
-      <section class="panel tpanel" aria-label="Live transcript">
-        <div class="thead"><h2>Live transcript</h2><span id="turns">0 turns</span></div>
-        <div class="log" id="log" aria-live="polite"><div class="empty" id="empty">Start a call to watch the conversation appear here.</div></div>
-      </section>
-      <section class="panel ticket" id="ticket" aria-live="polite">
-        <h3><span class="dot"></span><span id="tTitle">Record saved</span></h3>
-        <div class="row"><span>Patient</span><b id="tName">-</b></div>
-        <div class="row"><span>Reference</span><b id="tRef">-</b></div>
-        <div class="row"><span>Saved via</span><b>voice, confirmed by caller</b></div>
-      </section>
-    </div>
-  </div>
+    <section class="chart panel" aria-label="Patient intake chart">
+      <div class="chart-head">
+        <div>
+          <p class="eyebrow">Patient intake</p>
+          <h2 id="patientName">New patient</h2>
+        </div>
+        <div class="ring" role="img" aria-label="Required fields completed"><svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="19"/><circle cx="22" cy="22" r="19" id="arc"/></svg><b id="count">0/9</b></div>
+      </div>
+      <ol class="steps" id="steps">
+        <li data-s="1"><i>1</i>Details</li><li data-s="2"><i>2</i>Read-back</li><li data-s="3"><i>3</i>Your yes</li><li data-s="4"><i>4</i>Saved</li>
+      </ol>
+      <div class="tabs" role="tablist"><button role="tab" aria-selected="true" data-tab="fields">Chart</button><button role="tab" aria-selected="false" data-tab="log">Transcript <span id="turns"></span></button></div>
+      <div class="body" id="fields"></div>
+      <div class="body log" id="log" hidden><p class="empty">The conversation appears here.</p></div>
+      <div class="stamp" id="stamp" hidden><span>Confirmed &amp; saved</span><b id="ref"></b></div>
+    </section>
+  </main>
 </div>
 
-<script>
-const $=s=>document.getElementById(s);
-const state={sid:null,mode:null,active:false,lang:'en',speaking:false,recording:false,stream:null,ctx:null,an:null,freq:null,count:0,t0:0,timer:null,busy:false};
+<div class="alert" id="alert" hidden role="alertdialog" aria-labelledby="alertH">
+  <div><h2 id="alertH">This may be an emergency</h2><p>Hang up and call</p><strong>911</strong><p>Thoughts of harming yourself? Call or text <b>988</b>.</p><button class="btn" id="alertClose">Close</button></div>
+</div>
 
-fetch('/api/config').then(r=>r.json()).then(c=>{$('brand').textContent=c.brand;document.title=c.brand+' | Voice patient registration';if(!c.ready)setStatus('Not configured','The server has no LLM key yet. Set LLM_API_KEY and restart.')}).catch(()=>{});
-
-function setStatus(a,b){$('status').textContent=a;if(b!=null)$('detail').textContent=b}
-function addMsg(role,text){
-  const e=$('empty');if(e)e.remove();
-  const d=document.createElement('div');d.className='msg '+role;
-  const w=document.createElement('b');w.textContent=role==='agent'?'Assistant':role==='user'?'You':'Notice';
-  d.append(w,document.createTextNode(text));$('log').appendChild(d);$('log').scrollTop=1e9;
-  if(role!=='err'){state.count++;$('turns').textContent=state.count+(state.count===1?' turn':' turns')}
-}
-
-/* ---------- orb ---------- */
-const cv=$('orb'),g=cv.getContext('2d');let phase=0,level=0,orbMode='idle';
-function orbLevel(){
-  if(state.an&&(orbMode==='listening')){state.an.getByteFrequencyData(state.freq);let s=0;for(const v of state.freq)s+=v;return Math.min(1,s/state.freq.length/70)}
-  if(orbMode==='speaking')return .35+.25*Math.sin(phase*7)+.15*Math.sin(phase*13);
-  if(orbMode==='thinking')return .15+.1*Math.sin(phase*10);
-  return .06+.03*Math.sin(phase*2);
-}
-function drawOrb(){
-  phase+=.016;level+=(orbLevel()-level)*.15;
-  const W=cv.width,c=W/2;g.clearRect(0,0,W,W);
-  const hue=orbMode==='speaking'?'165,180,252':'94,234,212';
-  for(let i=4;i>=0;i--){const r=c*(.42+i*.11+level*.12*(1+i*.3));
-    const gr=g.createRadialGradient(c,c,r*.2,c,c,r);gr.addColorStop(0,`rgba(${hue},${.30-i*.05})`);gr.addColorStop(1,`rgba(${hue},0)`);
-    g.fillStyle=gr;g.beginPath();g.arc(c,c,r,0,7);g.fill()}
-  g.save();g.translate(c,c);g.beginPath();
-  for(let a=0;a<=360;a+=3){const t=a*Math.PI/180,n=1+level*.22*Math.sin(t*5+phase*3)+level*.12*Math.sin(t*9-phase*4);
-    const r=c*.36*n;g[a?'lineTo':'moveTo'](Math.cos(t)*r,Math.sin(t)*r)}
-  g.closePath();const fg=g.createRadialGradient(0,0,0,0,0,c*.45);fg.addColorStop(0,'rgba(165,255,240,.95)');fg.addColorStop(1,`rgba(${hue},.55)`);
-  g.fillStyle=fg;g.shadowColor=`rgba(${hue},.9)`;g.shadowBlur=40;g.fill();g.restore();
-  requestAnimationFrame(drawOrb);
-}
-drawOrb();
-function mode(m){orbMode=m}
-
-/* ---------- session ---------- */
-function startTimer(){state.t0=Date.now();clearInterval(state.timer);state.timer=setInterval(()=>{const s=Math.floor((Date.now()-state.t0)/1000);$('timer').textContent=String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')},500)}
-async function begin(m){
-  if(state.active)return;
-  const r=await fetch('/api/session',{method:'POST'});
-  if(!r.ok){addMsg('err',r.status===429?'Too many requests. Please wait a moment.':'Could not start a session.');return}
-  const s=await r.json();Object.assign(state,{sid:s.session_id,mode:m,active:true,count:0,lang:'en'});
-  $('entry').hidden=true;$('active').hidden=false;$('textForm').hidden=false;$('chips').hidden=false;$('mic').hidden=m!=='tap';
-  $('log').innerHTML='';$('turns').textContent='0 turns';$('ticket').classList.remove('show');startTimer();
-  setStatus('Connecting…','Requesting microphone access…');mode('thinking');
-  try{await ensureMic()}catch(e){setStatus('Mic unavailable','You can still type your answers below.')}
-  addMsg('agent',s.greeting);await speak(s.greeting);
-  if(state.active)next();
-}
-function finish(label,detail){
-  state.active=false;speechSynthesis.cancel();
-  if(state.stream){state.stream.getTracks().forEach(t=>t.stop());state.stream=null}
-  if(state.ctx){state.ctx.close();state.ctx=null;state.an=null}
-  clearInterval(state.timer);$('timer').textContent='';
-  $('entry').hidden=false;$('active').hidden=true;$('textForm').hidden=true;$('chips').hidden=true;
-  mode('idle');setStatus(label||'Call ended',detail||'Start a new call whenever you like.');
-}
-function next(){
-  if(!state.active)return;
-  if(state.mode==='call')listenAuto();
-  else{mode('idle');setStatus('Your turn','Tap the mic, speak, then tap again to send.')}
-}
-
-/* ---------- send a turn ---------- */
-async function send(text){
-  if(!state.active||state.busy)return;state.busy=true;
-  addMsg('user',text);mode('thinking');setStatus('Thinking…','');
-  try{
-    const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({session_id:state.sid,text})});
-    const d=await r.json();
-    if(!r.ok){addMsg('err',typeof d.error==='string'?d.error:'Something went wrong.');state.busy=false;if(r.status===404)finish('Session expired','Start a new call.');else next();return}
-    state.lang=d.language||'en';addMsg('agent',d.reply);
-    if(d.result)ticket(d.result);
-    state.busy=false;await speak(d.reply);
-    if(d.ended){finish('Call complete',d.result?'Your record is saved.':'Take care.');return}
-  }catch(e){addMsg('err','Network problem. Please try again.');state.busy=false}
-  next();
-}
-function ticket(r){
-  $('tTitle').textContent=r.type==='update_patient'?'Record updated':'Patient registered';
-  $('tName').textContent=r.first_name||'-';$('tRef').textContent=(r.patient_id||'').slice(0,8);$('ticket').classList.add('show');
-}
-
-/* ---------- speech out ---------- */
-function speak(text){
-  return new Promise(res=>{
-    if(!('speechSynthesis' in window)){res();return}
-    speechSynthesis.cancel();
-    const u=new SpeechSynthesisUtterance(text);u.lang=state.lang==='es'?'es-US':'en-US';u.rate=1.03;
-    const v=speechSynthesis.getVoices().find(v=>v.lang.startsWith(state.lang)&&/female|samantha|zira|google/i.test(v.name))||speechSynthesis.getVoices().find(v=>v.lang.startsWith(state.lang));
-    if(v)u.voice=v;
-    state.speaking=true;mode('speaking');setStatus('Speaking…');
-    const done=()=>{state.speaking=false;res()};u.onend=done;u.onerror=done;speechSynthesis.speak(u);
-  });
-}
-
-/* ---------- speech in ---------- */
-async function ensureMic(){
-  if(state.stream)return;
-  state.stream=await Promise.race([navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}}),new Promise((_,j)=>setTimeout(()=>j(new Error('timeout')),7000))]);
-  state.ctx=new (window.AudioContext||window.webkitAudioContext)();const src=state.ctx.createMediaStreamSource(state.stream);
-  state.an=state.ctx.createAnalyser();state.an.fftSize=512;src.connect(state.an);state.freq=new Uint8Array(state.an.frequencyBinCount);
-}
-const mime=()=>['audio/webm;codecs=opus','audio/webm','audio/ogg;codecs=opus','audio/mp4'].find(t=>window.MediaRecorder&&MediaRecorder.isTypeSupported(t))||'';
-async function transcribe(blob){
-  const f=new FormData();f.append('audio',blob,'clip.'+(blob.type.includes('mp4')?'m4a':blob.type.includes('ogg')?'ogg':'webm'));
-  const r=await fetch('/api/transcribe',{method:'POST',body:f});if(!r.ok)throw new Error('stt');return (await r.json()).text;
-}
-function listenAuto(){
-  if(!state.active||!state.stream)return;
-  mode('listening');setStatus('Listening…','Speak whenever you are ready. No need to tap anything.');
-  const rec=new MediaRecorder(state.stream,mime()?{mimeType:mime()}:{}),chunks=[];let spoke=false,quiet=null,t=Date.now();
-  rec.ondataavailable=e=>e.data.size&&chunks.push(e.data);
-  rec.onstop=async()=>{
-    if(!state.active)return;
-    const blob=new Blob(chunks,{type:rec.mimeType||'audio/webm'});
-    if(!spoke||blob.size<1500){listenAuto();return}
-    mode('thinking');setStatus('Transcribing…');
-    try{const text=await transcribe(blob);if(text)await send(text);else listenAuto()}
-    catch(e){addMsg('err','I had trouble hearing that.');listenAuto()}
-  };
-  function tick(){
-    if(!state.active||state.speaking){try{rec.state!=='inactive'&&rec.stop()}catch(_){}return}
-    state.an.getByteFrequencyData(state.freq);let s=0;for(const v of state.freq)s+=v;const avg=s/state.freq.length;
-    if(avg>22){spoke=true;quiet=null}else if(spoke){quiet??=Date.now();if(Date.now()-quiet>1100){rec.stop();return}}
-    if(Date.now()-t>20000){rec.stop();return}
-    requestAnimationFrame(tick);
-  }
-  rec.start();requestAnimationFrame(tick);
-}
-let tapRec=null,tapChunks=[];
-$('mic').onclick=async()=>{
-  if(!state.active||state.busy)return;
-  if(!tapRec){
-    try{await ensureMic()}catch(e){setStatus('Mic blocked','Allow microphone access, or type below.');return}
-    tapChunks=[];tapRec=new MediaRecorder(state.stream,mime()?{mimeType:mime()}:{});
-    tapRec.ondataavailable=e=>e.data.size&&tapChunks.push(e.data);
-    tapRec.onstop=async()=>{const blob=new Blob(tapChunks,{type:tapRec.mimeType||'audio/webm'});tapRec=null;$('mic').textContent='Tap to talk';
-      if(blob.size<1500){setStatus('Didn\'t catch that','Tap the mic and try again.');mode('idle');return}
-      mode('thinking');setStatus('Transcribing…');
-      try{const t=await transcribe(blob);if(t)await send(t);else next()}catch(e){addMsg('err','Transcription failed.');next()}};
-    tapRec.start();$('mic').textContent='Tap to send';mode('listening');setStatus('Listening…','Speak, then tap again to send.');
-  }else tapRec.stop();
-};
-
-/* ---------- wiring ---------- */
-$('startCall').onclick=()=>begin('call');$('startTap').onclick=()=>begin('tap');$('end').onclick=()=>finish();
-$('textForm').onsubmit=e=>{e.preventDefault();const v=$('textIn').value.trim();if(v){$('textIn').value='';send(v)}};
-$('chips').onclick=e=>{const c=e.target.closest('.chip');if(c)send(c.dataset.q)};
-</script>
+<script type="module" src="/static/call.js"></script>
 </body>
 </html>

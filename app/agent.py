@@ -9,11 +9,12 @@ from dataclasses import dataclass
 
 from . import guard, llm
 from . import service as svc
+from . import validation as v
 from .config import get_settings
 from .db import session_factory
 from .prompts import EMERGENCY_REPLY, greeting, system_prompt
 from .sessions import Session
-from .tools import TOOLS
+from .tools import tools_for
 
 log = logging.getLogger("abd.agent")
 MAX_TOOL_ROUNDS = 4
@@ -26,11 +27,18 @@ class TurnResult:
     reply: str
     result: dict | None = None  # set when a record was saved this turn
     end_call: bool = False
+    emergency: bool = False
 
 
 def start(session: Session) -> str:
     text = greeting(session.language)
-    session.messages = [{"role": "system", "content": system_prompt()}, {"role": "assistant", "content": text}]
+    prompt = system_prompt()
+    if session.channel == "web":
+        prompt += (
+            "\n\nLIVE CHART\n- Whenever the caller gives or corrects any detail, call note_details with just those "
+            "fields before you reply. It saves nothing."
+        )
+    session.messages = [{"role": "system", "content": prompt}, {"role": "assistant", "content": text}]
     return text
 
 
@@ -38,6 +46,15 @@ def _execute(name: str, args: dict, session: Session) -> dict:
     Factory = session_factory()
     db = Factory()
     try:
+        if name == "note_details":
+            given = {k: val for k, val in args.items() if k in svc.FIELDS and val not in (None, "")}
+            errors = v.validate_patient_payload(given, partial=True)
+            session.chart.update({k: str(val)[:255] for k, val in given.items()})
+            for k in given:
+                session.invalid.pop(k, None)
+            session.invalid.update(errors)
+            return {"status": "noted", "invalid": errors}
+
         if name == "lookup_patient":
             n = len(svc.find_by_phone(db, args.get("phone_number", "")))
             return {"found": n > 0, "count": n}
@@ -104,7 +121,7 @@ async def run_turn(session: Session, user_text: str) -> TurnResult:
         reply = EMERGENCY_REPLY.get(session.language, EMERGENCY_REPLY["en"])
         session.messages += [{"role": "user", "content": user_text}, {"role": "assistant", "content": reply}]
         log.warning("emergency_shortcut channel=%s", session.channel)
-        return TurnResult(reply, end_call=True)
+        return TurnResult(reply, end_call=True, emergency=True)
 
     if not session.messages:
         start(session)
@@ -112,7 +129,7 @@ async def run_turn(session: Session, user_text: str) -> TurnResult:
 
     saved: dict | None = None
     for _ in range(MAX_TOOL_ROUNDS):
-        msg = await llm.chat(session.messages, TOOLS)
+        msg = await llm.chat(session.messages, tools_for(session.channel))
         calls = msg.get("tool_calls") or []
         if not calls:
             reply = (msg.get("content") or "").strip() or FALLBACK
@@ -134,3 +151,13 @@ async def run_turn(session: Session, user_text: str) -> TurnResult:
     reply = FALLBACK
     session.messages.append({"role": "assistant", "content": reply})
     return TurnResult(reply, result=saved, end_call=saved is not None)
+
+
+def stage_of(session: Session, reply: str, saved: bool) -> str:
+    """Where the call is on the safety path, for the UI: collecting -> readback -> saved."""
+    if saved:
+        return "saved"
+    have = [f for f in v.REQUIRED_FIELDS if session.chart.get(f) and f not in session.invalid]
+    if len(have) == len(v.REQUIRED_FIELDS) and all(guard._covered(f, session.chart[f], reply) for f in have):
+        return "readback"
+    return "collecting"
