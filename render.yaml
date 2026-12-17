@@ -1,0 +1,21 @@
+# Render blueprint: New > Blueprint > pick this repo. Secrets are asked for in the dashboard, never stored here.
+services:
+  - type: web
+    name: abd-voice
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: LLM_API_KEY
+        sync: false          # your Groq key
+      - key: API_KEY
+        sync: false          # staff dashboard password
+      - key: SEED_DEMO_PATIENTS
+        value: "1"
+      - key: DAILY_TOKEN_BUDGET
+        value: "150000"
+      - key: DAILY_STT_CLIPS
+        value: "80"
+      - key: RATE_LIMIT_PER_MIN
+        value: "40"
