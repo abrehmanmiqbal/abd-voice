@@ -16,6 +16,13 @@ def _bool(name: str, default: bool) -> bool:
     return raw.strip().lower() in {"1", "true", "yes", "on"}
 
 
+def _default_sqlite() -> str:
+    # a serverless filesystem is read-only except /tmp (wiped between instances; add a real database for persistence)
+    if os.environ.get("VERCEL"):
+        return "sqlite:////tmp/abd_voice.db"
+    return f"sqlite:///{BASE_DIR / 'abd_voice.db'}"
+
+
 def _public(value: str) -> str:
     """Budgets default ON for a public serverless deployment, OFF (0) elsewhere."""
     return value if os.environ.get("VERCEL") else "0"
@@ -61,7 +68,7 @@ class Settings:
 
     # Storage
     database_url: str = field(default_factory=lambda: _normalize_db(
-        os.environ.get("DATABASE_URL") or os.environ.get("POSTGRES_URL") or f"sqlite:///{BASE_DIR / 'abd_voice.db'}"
+        os.environ.get("DATABASE_URL") or os.environ.get("POSTGRES_URL") or _default_sqlite()
     ))
     seed_demo: bool = field(default_factory=lambda: _bool("SEED_DEMO_PATIENTS", False))
 
