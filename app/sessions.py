@@ -1,7 +1,13 @@
 from __future__ import annotations
 
+import base64
+import hashlib
+import hmac
+import json
+import secrets
 import time
 import uuid
+import zlib
 from dataclasses import dataclass, field
 
 from .config import get_settings
@@ -66,3 +72,59 @@ class SessionStore:
 
 
 store = SessionStore()
+
+
+# ---------------------------------------------------------------------------
+# Stateless web calls. Serverless hosts keep no memory between requests, so the browser carries the call state
+# in a signed token. The signature stops the caller editing the transcript or the verified flag; replaying an
+# old token cannot reset the counters that matter, because the budgets and the identity lockout live in the database.
+# ---------------------------------------------------------------------------
+_RANDOM = secrets.token_bytes(32)
+MAX_TOKEN_CHARS = 120_000
+
+
+def _key() -> bytes:
+    s = get_settings()
+    seed = s.session_secret or s.llm_api_key or s.api_key
+    if not seed:
+        return _RANDOM  # fine for one local process; set SESSION_SECRET anywhere else
+    return hashlib.sha256(b"abd-session|" + seed.encode()).digest()
+
+
+def _b64(b: bytes) -> str:
+    return base64.urlsafe_b64encode(b).decode().rstrip("=")
+
+
+def _unb64(t: str) -> bytes:
+    return base64.urlsafe_b64decode(t + "=" * (-len(t) % 4))
+
+
+def pack(session: Session) -> str:
+    body = {
+        "i": session.id, "c": session.channel, "m": session.messages[1:], "l": session.language,
+        "v": session.verified_patient_id, "f": session.verify_failures, "t": session.turns, "k": session.tokens,
+        "h": session.chart, "n": session.invalid, "r": session.record_exists, "a": session.last_active,
+    }
+    raw = zlib.compress(json.dumps(body, separators=(",", ":")).encode(), 6)
+    sig = hmac.new(_key(), raw, hashlib.sha256).digest()
+    return _b64(raw) + "." + _b64(sig)
+
+
+def unpack(token: str, system_prompt: str) -> Session | None:
+    """Return the session, or None if the token is forged, malformed or older than the session lifetime."""
+    try:
+        if not token or len(token) > MAX_TOKEN_CHARS or token.count(".") != 1:
+            return None
+        raw_b, sig_b = token.split(".")
+        raw, sig = _unb64(raw_b), _unb64(sig_b)
+        if not hmac.compare_digest(hmac.new(_key(), raw, hashlib.sha256).digest(), sig):
+            return None
+        d = json.loads(zlib.decompress(raw, 0, 4_000_000))
+        if time.time() - d["a"] > get_settings().session_ttl_s:
+            return None
+        s = Session(id=d["i"], channel=d["c"], language=d["l"], verified_patient_id=d["v"], verify_failures=d["f"],
+                    turns=d["t"], tokens=d["k"], chart=d["h"], invalid=d["n"], record_exists=d["r"], last_active=d["a"])
+        s.messages = [{"role": "system", "content": system_prompt}, *d["m"]]
+        return s
+    except Exception:
+        return None

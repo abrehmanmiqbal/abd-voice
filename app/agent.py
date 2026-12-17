@@ -30,14 +30,19 @@ class TurnResult:
     emergency: bool = False
 
 
-def start(session: Session) -> str:
-    text = greeting(session.language)
+def system_for(channel: str) -> str:
     prompt = system_prompt()
-    if session.channel == "web":
+    if channel == "web":
         prompt += (
             "\n\nLIVE CHART\n- Whenever the caller gives or corrects any detail, call note_details with just those "
             "fields before you reply. It saves nothing."
         )
+    return prompt
+
+
+def start(session: Session) -> str:
+    text = greeting(session.language)
+    prompt = system_for(session.channel)
     session.messages = [{"role": "system", "content": prompt}, {"role": "assistant", "content": text}]
     return text
 
@@ -87,14 +92,18 @@ def _execute(name: str, args: dict, session: Session) -> dict:
             return {"status": "ok", "language": lang}
 
         if name == "verify_identity":
-            if session.verify_failures >= MAX_VERIFY_FAILURES:
+            phone = args.get("phone_number", "")
+            if session.verify_failures >= MAX_VERIFY_FAILURES or svc.verify_locked(db, phone, MAX_VERIFY_FAILURES):
                 return {"verified": False, "locked": True}
-            p = svc.find_verified(db, args.get("phone_number", ""), args.get("date_of_birth", ""))
+            p = svc.find_verified(db, phone, args.get("date_of_birth", ""))
             if p:
                 session.verified_patient_id = p.patient_id
+                svc.verify_reset(db, phone)
                 return {"verified": True}
             session.verify_failures += 1
-            return {"verified": False, "locked": session.verify_failures >= MAX_VERIFY_FAILURES}
+            svc.verify_failed(db, phone)
+            locked = session.verify_failures >= MAX_VERIFY_FAILURES or svc.verify_locked(db, phone, MAX_VERIFY_FAILURES)
+            return {"verified": False, "locked": locked}
 
         if name in ("register_patient", "update_patient"):
             if not args.get("confirmed"):
@@ -158,7 +167,8 @@ async def run_turn(session: Session, user_text: str) -> TurnResult:
             reply = (msg.get("content") or "").strip() or FALLBACK
             session.messages.append({"role": "assistant", "content": reply})
             return TurnResult(reply, result=saved, end_call=saved is not None)
-        session.messages.append(msg)
+        # keep only what the next turn needs (providers may add long extra fields such as reasoning)
+        session.messages.append({"role": "assistant", "content": msg.get("content"), "tool_calls": calls})
         for tc in calls:
             name = tc["function"]["name"]
             try:

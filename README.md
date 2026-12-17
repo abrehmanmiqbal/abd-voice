@@ -146,3 +146,18 @@ tests/               45 tests
 | `DAILY_STT_CLIPS` | 0 (off) | Same idea for speech-to-text clips. |
 
 Spoken replies use the browser's own text-to-speech, which costs no tokens. `/api/health` shows `tokens_today`, and each `/api/chat` response includes the call's running `tokens`. These counters live in memory and reset on restart. The savings have not been measured against a live model yet.
+
+## Deploy on Vercel + Neon (no card)
+
+The browser carries the call state in a signed token, so the app runs as a serverless function with no memory between requests.
+What the token does and does not protect:
+
+- The signature stops a caller editing the transcript or the "verified" flag. It cannot be forged without the server secret
+  (derived from `SESSION_SECRET`, or from `LLM_API_KEY` if that is not set).
+- An old token can be replayed, so the things that must not reset live in the database instead: the daily token and speech budgets
+  (`usage_days`) and the identity-check lockout per phone number (`verify_failures`).
+- Phone calls (Twilio) still use server memory and need a long-running host such as the Docker image. They do not work on Vercel.
+
+Steps: import the repo in Vercel, add a Neon Postgres database from its Storage tab (it sets `DATABASE_URL`), then set
+`LLM_API_KEY` and `API_KEY` (the staff dashboard password). On Vercel the budgets default to 150,000 tokens and 80 speech clips a day.
+The serverless path has been tested here against Postgres 16 and through `api/index.py` locally, but not yet on Vercel itself.

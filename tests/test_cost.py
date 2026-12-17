@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from app import agent, llm
+from app import agent, llm, usage
 from app.sessions import store
 from tests.conftest import call, say
 
@@ -85,21 +85,18 @@ def test_request_is_capped_and_uses_low_reasoning(monkeypatch):
     monkeypatch.setattr(llm, "_post", fake_post)
     import asyncio
 
-    llm.meter.tokens = 0
     msg = asyncio.run(llm.chat([{"role": "user", "content": "x"}]))
     assert sent["max_completion_tokens"] == 400 and sent["reasoning_effort"] == "low"
-    assert msg["_usage"] == 321 and llm.meter.tokens == 321
+    assert msg["_usage"] == 321 and usage.read()[0] == 321
 
 
 def test_daily_budget_blocks_chat_and_speech(monkeypatch, client):
     monkeypatch.setenv("DAILY_TOKEN_BUDGET", "100")
     monkeypatch.setenv("DAILY_STT_CLIPS", "1")
-    llm.meter.roll()
-    llm.meter.tokens, llm.meter.clips = 100, 0
+    usage.add(tokens=100)
     sid = client.post("/api/session").json()["session_id"]
     r = client.post("/api/chat", json={"session_id": sid, "text": "hello"})
     assert r.status_code == 429
     assert "busy" in json.dumps(r.json())
-    llm.meter.tokens = 0
     h = client.get("/api/health").json()
-    assert h["token_budget"] == 100 and h["tokens_today"] == 0
+    assert h["token_budget"] == 100 and h["tokens_today"] == 100

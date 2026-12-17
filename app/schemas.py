@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class PatientBase(BaseModel):
@@ -52,5 +52,5 @@ class PatientUpdate(BaseModel):
 
 
 class ChatIn(BaseModel):
-    session_id: str
+    session_id: str = Field(max_length=120_000)
     text: str

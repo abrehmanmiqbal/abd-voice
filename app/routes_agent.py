@@ -2,14 +2,15 @@
 
 from __future__ import annotations
 
+import uuid
+
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from sqlalchemy import text
 
-from . import agent, llm
+from . import agent, llm, sessions, usage
 from .config import get_settings
 from .schemas import ChatIn
 from .security import rate_limit
-from .sessions import store
 
 router = APIRouter(prefix="/api", tags=["agent"], dependencies=[Depends(rate_limit)])
 
@@ -28,22 +29,22 @@ def public_config():
 
 @router.post("/session")
 def new_session():
-    session = store.create("web")
-    return {"session_id": session.id, "greeting": agent.start(session)}
+    session = sessions.Session(id=uuid.uuid4().hex, channel="web")
+    greeting = agent.start(session)
+    return {"session_id": sessions.pack(session), "greeting": greeting}
 
 
 @router.post("/chat")
 async def chat(body: ChatIn):
-    session = store.get(body.session_id)
-    if session is None:
+    session = sessions.unpack(body.session_id, agent.system_for("web"))
+    if session is None or session.channel != "web":
         raise HTTPException(404, "Session expired. Please start a new call.")
     try:
         turn = await agent.run_turn(session, body.text)
     except llm.LLMUnavailable as exc:
         raise _llm_error(exc) from exc
-    if turn.end_call:
-        store.drop(session.id)
     return {
+        "session_id": "" if turn.end_call else sessions.pack(session),
         "reply": turn.reply,
         "result": turn.result,
         "ended": turn.end_call,
@@ -86,7 +87,7 @@ def health():
         "auth_enabled": bool(s.api_key),
         "twilio_signatures": bool(s.twilio_auth_token),
         "database": "postgres" if s.database_url.startswith("postgres") else "sqlite",
-        "active_sessions": len(store),
-        "tokens_today": llm.meter.tokens,
+        "active_sessions": len(sessions.store),
+        "tokens_today": usage.read()[0],
         "token_budget": s.daily_token_budget or None,
     }

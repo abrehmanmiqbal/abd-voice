@@ -13,7 +13,7 @@ from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from . import validation as v
-from .models import AuditEvent, Patient
+from .models import AuditEvent, Patient, VerifyFailure
 
 log = logging.getLogger("abd.service")
 
@@ -195,3 +195,41 @@ def stats(db: Session) -> dict:
         "by_source": by_source,
         "last_7_days": [{"date": d, "count": c} for d, c in days.items()],
     }
+
+
+# ---- identity-check lockout, kept per phone number in the database -------------------------------------------
+VERIFY_WINDOW = timedelta(hours=1)
+
+
+def _phone_key(phone: str) -> str:
+    return "".join(c for c in str(phone) if c.isdigit())[-10:] or "unknown"
+
+
+def _failure_row(db: Session, phone: str) -> VerifyFailure | None:
+    row = db.get(VerifyFailure, _phone_key(phone))
+    if row and datetime.now(UTC) - row.window_start.replace(tzinfo=row.window_start.tzinfo or UTC) > VERIFY_WINDOW:
+        db.delete(row)
+        db.commit()
+        return None
+    return row
+
+
+def verify_locked(db: Session, phone: str, limit: int) -> bool:
+    row = _failure_row(db, phone)
+    return bool(row and row.count >= limit)
+
+
+def verify_failed(db: Session, phone: str) -> None:
+    row = _failure_row(db, phone)
+    if row is None:
+        db.add(VerifyFailure(phone=_phone_key(phone), count=1, window_start=datetime.now(UTC)))
+    else:
+        row.count += 1
+    db.commit()
+
+
+def verify_reset(db: Session, phone: str) -> None:
+    row = db.get(VerifyFailure, _phone_key(phone))
+    if row:
+        db.delete(row)
+        db.commit()

@@ -217,6 +217,7 @@ async function send(text) {
       return;
     }
     st.lang = d.language || 'en';
+    if (d.session_id) st.sid = d.session_id;
     updateChart(d.chart, d.invalid);
     setStage(d.stage);
     addMsg('agent', d.reply);

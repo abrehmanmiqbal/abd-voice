@@ -16,6 +16,19 @@ def _bool(name: str, default: bool) -> bool:
     return raw.strip().lower() in {"1", "true", "yes", "on"}
 
 
+def _public(value: str) -> str:
+    """Budgets default ON for a public serverless deployment, OFF (0) elsewhere."""
+    return value if os.environ.get("VERCEL") else "0"
+
+
+def _normalize_db(url: str) -> str:
+    """Hosted Postgres gives postgres:// or postgresql://; SQLAlchemy needs the driver named."""
+    for old in ("postgres://", "postgresql://"):
+        if url.startswith(old):
+            return "postgresql+psycopg2://" + url[len(old):]
+    return url
+
+
 @dataclass(frozen=True)
 class Settings:
     # Branding: change these two and the whole product renames itself.
@@ -37,13 +50,19 @@ class Settings:
     llm_max_tokens: int = field(default_factory=lambda: int(os.environ.get("LLM_MAX_TOKENS", "400")))
     llm_reasoning_effort: str = field(default_factory=lambda: os.environ.get("LLM_REASONING_EFFORT", "low"))
     history_turns: int = field(default_factory=lambda: int(os.environ.get("HISTORY_TURNS", "4")))
-    daily_token_budget: int = field(default_factory=lambda: int(os.environ.get("DAILY_TOKEN_BUDGET", "0")))
-    daily_stt_clips: int = field(default_factory=lambda: int(os.environ.get("DAILY_STT_CLIPS", "0")))
+    # On a public serverless deployment the budgets default ON; elsewhere 0 means no limit.
+    daily_token_budget: int = field(default_factory=lambda: int(os.environ.get("DAILY_TOKEN_BUDGET", _public("150000"))))
+    daily_stt_clips: int = field(default_factory=lambda: int(os.environ.get("DAILY_STT_CLIPS", _public("80"))))
+    # Signs the call-state token the browser carries between turns (see sessions.pack). Falls back to a value
+    # derived from the API key, so serverless instances agree without an extra setting.
+    session_secret: str = field(default_factory=lambda: os.environ.get("SESSION_SECRET", ""))
     llm_timeout_s: float = field(default_factory=lambda: float(os.environ.get("LLM_TIMEOUT_S", "30")))
     llm_max_retries: int = field(default_factory=lambda: int(os.environ.get("LLM_MAX_RETRIES", "2")))
 
     # Storage
-    database_url: str = field(default_factory=lambda: os.environ.get("DATABASE_URL", f"sqlite:///{BASE_DIR / 'abd_voice.db'}"))
+    database_url: str = field(default_factory=lambda: _normalize_db(
+        os.environ.get("DATABASE_URL") or os.environ.get("POSTGRES_URL") or f"sqlite:///{BASE_DIR / 'abd_voice.db'}"
+    ))
     seed_demo: bool = field(default_factory=lambda: _bool("SEED_DEMO_PATIENTS", False))
 
     # Security

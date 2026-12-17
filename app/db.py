@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import os
+
 from sqlalchemy import create_engine
 from sqlalchemy.orm import declarative_base, sessionmaker
+from sqlalchemy.pool import NullPool
 
 from .config import get_settings
 
@@ -12,6 +15,9 @@ _SessionLocal = None
 
 def _make_engine(url: str):
     args = {"check_same_thread": False} if url.startswith("sqlite") else {}
+    if os.environ.get("VERCEL") and not url.startswith("sqlite"):
+        # serverless instances come and go: do not hold pooled connections open
+        return create_engine(url, poolclass=NullPool, pool_pre_ping=True)
     return create_engine(url, connect_args=args, pool_pre_ping=True)
 
 

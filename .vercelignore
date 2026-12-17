@@ -1,0 +1,13 @@
+.venv
+tests
+tools
+.github
+*.db
+.ruff_cache
+.pytest_cache
+__pycache__
+start.ps1
+push_github.ps1
+docker-compose.yml
+Dockerfile
+render.yaml
