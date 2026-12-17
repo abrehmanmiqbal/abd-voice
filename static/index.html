@@ -5,26 +5,24 @@
 <title>Voice front desk</title>
 <meta name="description" content="A voice AI front desk that registers patients and fills the intake chart as they speak. Nothing is saved without a spoken yes.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='12' fill='%230c1b3d'/%3E%3Cpath d='M3 12h4l2-6 4 12 2-6h6' stroke='%23fff' stroke-width='2' fill='none'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="/static/app.css">
-<link rel="stylesheet" href="/static/call.css">
+<link rel="stylesheet" href="/static/desk.css">
 </head>
 <body>
-<div class="wrap">
-  <header class="top">
+<div class="core"><canvas id="core" aria-hidden="true"></canvas></div>
+<header class="top">
     <div class="mark"><svg viewBox="0 0 24 24" fill="none"><path d="M3 12h4l2-7 4 14 2-7h6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
     <span class="brand" id="brand">Voice</span>
     <span class="pill" id="health"><i></i><span id="healthText">Front desk online</span></span>
     <span class="sp"></span>
     <a class="navlink" href="/dashboard">Staff dashboard</a>
-  </header>
+</header>
 
-  <main class="grid">
-    <section class="stage panel" id="stage" aria-label="Voice call" data-state="idle">
+  <main class="desk">
+    <section class="stage" id="stage" aria-label="Voice call" data-state="idle">
       <div class="stage-top">
         <span class="state" id="status" role="status">Ready</span>
         <span class="timer" id="timer"></span>
       </div>
-      <div class="core"><canvas id="core" aria-hidden="true"></canvas></div>
       <div class="caption" aria-live="polite">
         <h1 id="caption">Say hello.<br><em>We’ll do the paperwork.</em></h1>
         <p id="heard" class="heard"></p>
@@ -42,7 +40,7 @@
       </div>
     </section>
 
-    <section class="chart panel" aria-label="Patient intake chart">
+    <section class="chart" aria-label="Patient intake chart">
       <div class="chart-head">
         <div>
           <p class="eyebrow">Patient intake</p>
@@ -59,7 +57,6 @@
       <div class="stamp" id="stamp" hidden><span>Confirmed &amp; saved</span><b id="ref"></b></div>
     </section>
   </main>
-</div>
 
 <div class="alert" id="alert" hidden role="alertdialog" aria-labelledby="alertH">
   <div><h2 id="alertH">This may be an emergency</h2><p>Hang up and call</p><strong>911</strong><p>Thoughts of harming yourself? Call or text <b>988</b>.</p><button class="btn" id="alertClose">Close</button></div>

@@ -69,6 +69,7 @@ function updateChart(chart = {}, invalid = {}) {
   const done = REQUIRED.filter((k) => st.chart[k] && !(k in invalid)).length;
   $('count').textContent = `${done}/9`;
   $('arc').style.strokeDashoffset = 119.4 * (1 - done / 9);
+  scene?.setProgress(done / 9);
   $('patientName').textContent = [st.chart.first_name, st.chart.last_name].filter(Boolean).join(' ') || 'New patient';
 }
 function setStage(stage) {
@@ -87,6 +88,7 @@ function stamp(ref) {
 function reset() {
   st.chart = {};
   st.turns = 0;
+  scene?.reset();
   st.lang = 'en';
   buildChart();
   updateChart();

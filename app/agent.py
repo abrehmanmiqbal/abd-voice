@@ -42,6 +42,27 @@ def start(session: Session) -> str:
     return text
 
 
+def _window(session: Session) -> list:
+    """What is actually sent to the model. Web calls keep the system prompt, a short state note and the last few
+    turns; the chart the caller has already given is carried in the note instead of replaying the whole call.
+    Phone calls send everything, because their details only live in the transcript. The full transcript stays in
+    session.messages, which the safety guard reads."""
+    s = get_settings()
+    msgs = session.messages
+    if session.channel != "web" or s.history_turns <= 0:
+        return msgs
+    users = [i for i, m in enumerate(msgs) if m.get("role") == "user"]
+    if len(users) <= s.history_turns:
+        return msgs
+    cut = users[-s.history_turns]
+    note = (
+        f"\n\nCALL STATE (earlier turns omitted to save tokens): details given so far: {json.dumps(session.chart)}; "
+        f"record_exists={session.record_exists}; identity_verified={bool(session.verified_patient_id)}; "
+        f"language={session.language}."
+    )
+    return [{**msgs[0], "content": msgs[0]["content"] + note}, *msgs[cut:]]
+
+
 def _execute(name: str, args: dict, session: Session) -> dict:
     Factory = session_factory()
     db = Factory()
@@ -57,6 +78,7 @@ def _execute(name: str, args: dict, session: Session) -> dict:
 
         if name == "lookup_patient":
             n = len(svc.find_by_phone(db, args.get("phone_number", "")))
+            session.record_exists = n > 0
             return {"found": n > 0, "count": n}
 
         if name == "set_language":
@@ -129,7 +151,8 @@ async def run_turn(session: Session, user_text: str) -> TurnResult:
 
     saved: dict | None = None
     for _ in range(MAX_TOOL_ROUNDS):
-        msg = await llm.chat(session.messages, tools_for(session.channel))
+        msg = await llm.chat(_window(session), tools_for(session.channel))
+        session.tokens += msg.pop("_usage", 0) or 0
         calls = msg.get("tool_calls") or []
         if not calls:
             reply = (msg.get("content") or "").strip() or FALLBACK

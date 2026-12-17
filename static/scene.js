@@ -1,99 +1,135 @@
-// The "voice core": a soft living sphere that moves with the voice, wrapped in a heartbeat trace.
+// The patient hologram: a human figure made of light particles. It assembles from the bottom up as the
+// intake chart fills, ripples with the voice, and gets a scan sweep when the record is saved.
 import * as THREE from '/static/vendor/three.module.js';
 
-const NOISE = `
-vec4 perm(vec4 x){return mod(((x*34.)+1.)*x,289.);}
-float noise(vec3 p){vec3 a=floor(p),d=p-a;d=d*d*(3.-2.*d);vec4 b=a.xxyy+vec4(0,1,0,1);
-vec4 k1=perm(b.xyxy),k2=perm(k1.xyxy+b.zzww),c=k2+a.zzzz,k3=perm(c),k4=perm(c+1.);
-vec4 o1=fract(k3*(1./41.)),o2=fract(k4*(1./41.)),o3=o2*d.z+o1*(1.-d.z);vec2 o4=o3.yw*d.x+o3.xz*(1.-d.x);return o4.y*d.y+o4.x*(1.-d.y);}`;
-
 const PALETTE = {
-  idle: ['#2b59ff', '#8fd3ff', '#ff8fa0'], listening: ['#2b59ff', '#59c7ff', '#b6e8ff'],
-  thinking: ['#4338ca', '#8b9dff', '#d9b8ff'], speaking: ['#2b59ff', '#35c4d8', '#ffc4ba'],
-  saved: ['#0c8f63', '#4fd8a5', '#d8ffd0'], alert: ['#c31432', '#ff4f64', '#ffb0a0'],
+  idle: ['#3fd0ff', '#1c5cff'], listening: ['#5ee0ff', '#2a7bff'], thinking: ['#9a8cff', '#4a49d8'],
+  speaking: ['#7ff0ff', '#2fb4ff'], saved: ['#3ef0b0', '#12a37a'], alert: ['#ff5470', '#c0102f'],
 };
 
-// One heartbeat, x in [0,1): P wave, QRS spike, T wave.
-function ecg(x) {
-  const g = (c, w, h) => h * Math.exp(-(((x - c) / w) ** 2));
-  return g(0.2, 0.035, 0.12) + g(0.36, 0.012, -0.18) + g(0.4, 0.014, 1) + g(0.44, 0.014, -0.34) + g(0.66, 0.06, 0.24);
+// Capsule-like body parts: [ax,ay,az, bx,by,bz, radiusA, radiusB, widthScale, depthScale]
+const PARTS = [
+  [0, 1.36, 0.01, 0, 1.56, 0.01, 0.16, 0.15, 1, 1.15], // head
+  [0, 1.1, 0, 0, 1.38, 0, 0.075, 0.07, 1, 1], // neck
+  [0, 0.6, 0, 0, 1.1, 0, 0.17, 0.2, 1.5, 0.72], // chest
+  [0, 0.05, 0, 0, 0.6, 0, 0.14, 0.17, 1.35, 0.78], // waist
+  [0, -0.3, 0, 0, 0.05, 0, 0.19, 0.15, 1.35, 0.82], // hips
+  [-0.33, 1.08, 0, -0.5, 0.55, 0, 0.075, 0.058, 1, 1], [0.33, 1.08, 0, 0.5, 0.55, 0, 0.075, 0.058, 1, 1], // upper arms
+  [-0.5, 0.55, 0, -0.6, 0.02, 0.04, 0.058, 0.042, 1, 1], [0.5, 0.55, 0, 0.6, 0.02, 0.04, 0.058, 0.042, 1, 1], // forearms
+  [-0.6, 0.0, 0.04, -0.64, -0.2, 0.06, 0.045, 0.03, 0.8, 1], [0.6, 0.0, 0.04, 0.64, -0.2, 0.06, 0.045, 0.03, 0.8, 1], // hands
+  [-0.13, -0.3, 0, -0.16, -1.02, 0, 0.12, 0.078, 1, 1], [0.13, -0.3, 0, 0.16, -1.02, 0, 0.12, 0.078, 1, 1], // thighs
+  [-0.16, -1.02, 0, -0.16, -1.7, 0, 0.074, 0.05, 1, 1], [0.16, -1.02, 0, 0.16, -1.7, 0, 0.074, 0.05, 1, 1], // shins
+  [-0.16, -1.74, 0.02, -0.16, -1.76, 0.2, 0.05, 0.04, 1, 1], [0.16, -1.74, 0.02, 0.16, -1.76, 0.2, 0.05, 0.04, 1, 1], // feet
+];
+const Y0 = -1.8, Y1 = 1.62;
+
+function buildFigure(count) {
+  const weights = PARTS.map((p) => Math.hypot(p[3] - p[0], p[4] - p[1], p[5] - p[2]) * (p[6] + p[7]) + 0.004);
+  const total = weights.reduce((a, b) => a + b, 0);
+  const pos = new Float32Array(count * 3), nor = new Float32Array(count * 3), scatter = new Float32Array(count * 3), rnd = new Float32Array(count * 2);
+  for (let i = 0; i < count; i++) {
+    let r = Math.random() * total, k = 0;
+    while (k < PARTS.length - 1 && (r -= weights[k]) > 0) k++;
+    const [ax, ay, az, bx, by, bz, ra, rb, sx, sz] = PARTS[k];
+    let x, y, z, nx, ny = 0, nz;
+    if (Math.random() < 0.22) { // rounded end cap
+      const atB = Math.random() < 0.5, [ex, ey, ez, er] = atB ? [bx, by, bz, rb] : [ax, ay, az, ra];
+      const u = Math.random() * 2 - 1, th = Math.random() * 6.283, q = Math.sqrt(1 - u * u);
+      let vy = u;
+      if ((atB && vy < 0) || (!atB && vy > 0)) vy = -vy;
+      nx = Math.cos(th) * q; nz = Math.sin(th) * q; ny = vy;
+      x = ex + nx * er * sx; y = ey + ny * er; z = ez + nz * er * sz;
+    } else {
+      const t = Math.random(), a = Math.random() * Math.PI * 2;
+      const rad = ra + (rb - ra) * t;
+      const surface = Math.random() < 0.85 ? 1 : 0.6 + Math.random() * 0.35;
+      nx = Math.cos(a); nz = Math.sin(a);
+      x = ax + (bx - ax) * t + nx * sx * rad * surface; y = ay + (by - ay) * t; z = az + (bz - az) * t + nz * sz * rad * surface;
+    }
+    pos.set([x, y, z], i * 3);
+    nor.set([nx, ny, nz], i * 3);
+    const u = Math.random() * 2 - 1, th = Math.random() * 6.283, q = Math.sqrt(1 - u * u), sr = 1.6 + Math.random() * 2.4;
+    scatter.set([Math.cos(th) * q * sr * 1.1, u * sr * 0.95, Math.sin(th) * q * sr], i * 3);
+    rnd.set([Math.random(), Math.random()], i * 2);
+  }
+  return { pos, nor, scatter, rnd };
 }
 
 export function createScene(canvas) {
   let renderer;
   try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true }); } catch { return null; }
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const small = matchMedia('(max-width: 820px)').matches;
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
+  const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 100);
   const root = new THREE.Group();
   scene.add(root);
 
-  const col = PALETTE.idle.map((c) => new THREE.Color(c));
-  let target = PALETTE.idle.map((c) => new THREE.Color(c));
-  const uniforms = { uTime: { value: 0 }, uAmp: { value: 0.1 }, uA: { value: col[0] }, uB: { value: col[1] }, uC: { value: col[2] } };
+  const COUNT = small ? 9000 : 20000;
+  const fig = buildFigure(COUNT);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(fig.pos, 3));
+  geo.setAttribute('aNor', new THREE.BufferAttribute(fig.nor, 3));
+  geo.setAttribute('aScatter', new THREE.BufferAttribute(fig.scatter, 3));
+  geo.setAttribute('aRnd', new THREE.BufferAttribute(fig.rnd, 2));
 
-  root.add(new THREE.Mesh(
-    new THREE.IcosahedronGeometry(1.32, 40),
-    new THREE.ShaderMaterial({
-      uniforms,
-      vertexShader: `uniform float uTime,uAmp;varying float vN;varying vec3 vNor,vView;${NOISE}
-        vec3 disp(vec3 p){float n=noise(p*1.45+vec3(0,uTime*.55,uTime*.3));float m=noise(p*3.1-vec3(uTime*.8));
-          return p*(1.+(n-.5)*(.16+uAmp*.55)+(m-.5)*uAmp*.2);}
-        void main(){vec3 p=disp(position);
-          vec3 t=normalize(cross(position,vec3(.3,1.,.2))),b=normalize(cross(position,t));
-          vec3 pa=disp(normalize(position+t*.02)*length(position)),pb=disp(normalize(position+b*.02)*length(position));
-          vec3 nor=normalize(cross(pa-p,pb-p));if(dot(nor,p)<0.)nor=-nor;
-          vN=noise(position*1.2+vec3(uTime*.25));vec4 mv=modelViewMatrix*vec4(p,1.);
-          vNor=normalize(normalMatrix*nor);vView=-mv.xyz;gl_Position=projectionMatrix*mv;}`,
-      fragmentShader: `uniform vec3 uA,uB,uC;varying float vN;varying vec3 vNor,vView;
-        void main(){vec3 n=normalize(vNor),v=normalize(vView);
-          float f=pow(1.-max(dot(n,v),0.),1.9);
-          vec3 base=mix(uA,uB,smoothstep(.25,.75,vN));
-          vec3 c=mix(base,uC,f);
-          vec3 l=normalize(vec3(-.5,.8,.6));
-          c*=.82+.28*max(dot(n,l),0.);
-          c+=vec3(1.)*pow(max(dot(reflect(-l,n),v),0.),38.)*.75;
-          c=mix(c,vec3(1.),pow(f,3.)*.55);
-          gl_FragColor=vec4(c,1.);}`,
-    })));
+  const colA = new THREE.Color(PALETTE.idle[0]), colB = new THREE.Color(PALETTE.idle[1]);
+  let tA = colA.clone(), tB = colB.clone();
+  const U = {
+    uTime: { value: 0 }, uBuild: { value: 0 }, uAmp: { value: 0 }, uScan: { value: 9 }, uPx: { value: renderer.getPixelRatio() },
+    uA: { value: colA }, uB: { value: colB }, uAlert: { value: 0 },
+  };
+  const points = new THREE.Points(geo, new THREE.ShaderMaterial({
+    uniforms: U, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: `
+      uniform float uTime,uBuild,uAmp,uScan,uPx,uAlert;
+      attribute vec3 aNor,aScatter;attribute vec2 aRnd;
+      varying float vLocal,vGlow,vY,vGhost;
+      float ease(float x){return x*x*(3.-2.*x);}
+      void main(){
+        float order=clamp((position.y-(${Y0.toFixed(2)}))/${(Y1 - Y0).toFixed(2)},0.,1.);
+        float ghost=step(aRnd.y,.3);
+        float local=ease(clamp((uBuild*1.45-order*.45-aRnd.x*.12)/.55,0.,1.));
+        float shown=max(local,ghost);
+        vec3 drift=aScatter+vec3(sin(uTime*.35+aRnd.x*40.),cos(uTime*.3+aRnd.y*35.),sin(uTime*.28+aRnd.x*20.))*.22;
+        float wave=sin(position.y*7.-uTime*3.2+aRnd.x*1.5)*uAmp*.07+sin(position.y*19.+uTime*5.)*uAmp*.03;
+        vec3 body=position+aNor*wave;
+        body.x+=sin(uTime*40.+aRnd.y*30.)*uAlert*.01;
+        vec3 p=mix(drift,body,shown);
+        float sc=abs(position.y-uScan);
+        vGlow=smoothstep(.16,0.,sc)*shown;
+        vLocal=local;vY=order;vGhost=ghost;
+        vec4 mv=modelViewMatrix*vec4(p,1.);
+        float size=mix(1.7,2.9,aRnd.y)*(1.+vGlow*2.2+uAmp*.5);
+        gl_PointSize=size*uPx*(7./-mv.z)*1.6;
+        gl_Position=projectionMatrix*mv;}`,
+    fragmentShader: `
+      uniform vec3 uA,uB;varying float vLocal,vGlow,vY,vGhost;
+      void main(){
+        vec2 c=gl_PointCoord-.5;float d=length(c);if(d>.5)discard;
+        float a=smoothstep(.5,.05,d);
+        vec3 col=mix(uB,uA,vY*.8+.1);
+        col=mix(col,vec3(1.),vGlow*.85);
+        float alpha=a*mix(.1,1.3,vLocal)*(1.-vGhost*.5)+a*vGhost*.34+a*vGlow;
+        gl_FragColor=vec4(col,alpha);}`,
+  }));
+  points.frustumCulled = false;
+  root.add(points);
 
-  const ringMat = new THREE.LineBasicMaterial({ color: 0x0c1b3d, transparent: true, opacity: 0.14 });
-  const rings = [[2.05, 1.25, 0.2], [2.55, 1.05, -0.5]].map(([r, rx, ry]) => {
-    const pts = Array.from({ length: 181 }, (_, i) => {
-      const a = (i / 180) * Math.PI * 2;
-      return new THREE.Vector3(Math.cos(a) * r, Math.sin(a) * r, 0);
-    });
-    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), ringMat);
-    line.rotation.set(rx, ry, 0);
-    root.add(line);
-    return line;
+  // ground rings: a scanner pad under the feet that pulses with the voice
+  const ringMat = new THREE.LineBasicMaterial({ color: 0x3fd0ff, transparent: true, opacity: 0.35 });
+  const rings = [0.55, 0.9, 1.3].map((r, i) => {
+    const pts = Array.from({ length: 129 }, (_, k) => new THREE.Vector3(Math.cos((k / 128) * 6.283) * r, 0, Math.sin((k / 128) * 6.283) * r));
+    const m = ringMat.clone();
+    m.opacity = 0.34 - i * 0.08;
+    const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), m);
+    l.position.y = Y0 - 0.04;
+    root.add(l);
+    return l;
   });
 
-  const N = 520;
-  const beatPos = new Float32Array(N * 3), beatCol = new Float32Array(N * 3);
-  const beatGeo = new THREE.BufferGeometry();
-  beatGeo.setAttribute('position', new THREE.BufferAttribute(beatPos, 3));
-  beatGeo.setAttribute('color', new THREE.BufferAttribute(beatCol, 3));
-  const beat = new THREE.Line(beatGeo, new THREE.LineBasicMaterial({ vertexColors: true }));
-  beat.rotation.x = -0.36;
-  root.add(beat);
-
-  const dot = document.createElement('canvas');
-  dot.width = dot.height = 64;
-  const d = dot.getContext('2d');
-  d.fillStyle = '#fff'; d.beginPath(); d.arc(32, 32, 28, 0, 7); d.fill();
-  const cellPos = new Float32Array(150 * 3);
-  for (let i = 0; i < 150; i++) {
-    const u = Math.random() * 2 - 1, t = Math.random() * Math.PI * 2, r = 1.9 + Math.random() * 1.7, q = Math.sqrt(1 - u * u);
-    cellPos.set([Math.cos(t) * q * r, u * r * 0.8, Math.sin(t) * q * r], i * 3);
-  }
-  const cellGeo = new THREE.BufferGeometry();
-  cellGeo.setAttribute('position', new THREE.BufferAttribute(cellPos, 3));
-  const cells = new THREE.Points(cellGeo, new THREE.PointsMaterial({ size: 0.055, map: new THREE.CanvasTexture(dot), color: 0x2b59ff, transparent: true, opacity: 0.4, depthWrite: false }));
-  root.add(cells);
-
-  let level = 0, smooth = 0, state = 'idle', phase = 0, last = performance.now(), t = 0;
+  let level = 0, smooth = 0, state = 'idle', t = 0, last = performance.now(), want = 0, build = 0.14, scanT = -1;
   const mouse = { x: 0, y: 0 };
   addEventListener('pointermove', (e) => { mouse.x = e.clientX / innerWidth - 0.5; mouse.y = e.clientY / innerHeight - 0.5; }, { passive: true });
 
@@ -103,51 +139,45 @@ export function createScene(canvas) {
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     const half = Math.tan((camera.fov * Math.PI) / 360);
-    camera.position.z = 3.0 / (half * Math.min(1, camera.aspect));
+    const fit = Math.max(4.4 / (2 * half), 4.6 / (2 * half * Math.min(1, camera.aspect * 1.5)));
+    camera.position.set(0, 0.1, fit);
+    camera.lookAt(0, 0.05, 0);
+    // on wide screens the chart panel sits at the right and the text at the left, so the figure stays centred
     camera.updateProjectionMatrix();
   }
   new ResizeObserver(resize).observe(canvas.parentElement);
   resize();
 
-  const ink = new THREE.Color('#0c1b3d'), bg = new THREE.Color('#e9edf8'), tmp = new THREE.Color();
   function frame(now) {
     const dt = Math.min((now - last) / 1000, 0.05);
     last = now; t += dt;
-    const fake = state === 'speaking' ? 0.42 + 0.3 * Math.sin(t * 9) * Math.sin(t * 3.7) : state === 'thinking' ? 0.22 : state === 'alert' ? 0.6 : 0;
+    const fake = state === 'speaking' ? 0.5 + 0.3 * Math.sin(t * 9) * Math.sin(t * 3.7) : state === 'thinking' ? 0.2 : state === 'alert' ? 0.7 : 0;
     smooth += (Math.max(level, fake) - smooth) * 0.14;
-    const bpm = state === 'alert' ? 128 : state === 'thinking' ? 90 : 66;
-    phase = (phase + (dt * bpm) / 60) % 1;
-    uniforms.uTime.value = t * (state === 'thinking' ? 1.8 : 1);
-    uniforms.uAmp.value = 0.08 + smooth * 0.9 + Math.max(0, ecg(phase)) * 0.07;
-    col.forEach((c, i) => c.lerp(target[i], 0.06));
-
-    // heartbeat ring: a trace that sweeps around the core with a fading tail
-    const head = (t * 0.16) % 1;
-    for (let i = 0; i < N; i++) {
-      const u = i / (N - 1), a = u * Math.PI * 2;
-      const h = ecg((u * 7) % 1) * (0.26 + smooth * 0.34);
-      const r = 2.25 + h * 0.55;
-      beatPos.set([Math.cos(a) * r, h * 0.5, Math.sin(a) * r], i * 3);
-      const age = (head - u + 1) % 1;
-      tmp.copy(state === 'alert' ? col[1] : col[0]).lerp(bg, Math.min(1, age * 1.5));
-      if (age > 0.985) tmp.lerp(ink, 0.5);
-      beatCol.set([tmp.r, tmp.g, tmp.b], i * 3);
-    }
-    beatGeo.attributes.position.needsUpdate = beatGeo.attributes.color.needsUpdate = true;
-
-    rings[0].rotation.z += dt * 0.12; rings[1].rotation.z -= dt * 0.08;
-    cells.rotation.y += dt * (0.05 + smooth * 0.25);
-    cells.material.color.copy(col[0]);
-    beat.rotation.y += dt * 0.09;
-    root.rotation.y += (mouse.x * 0.55 - root.rotation.y) * 0.04;
-    root.rotation.x += (mouse.y * 0.35 - root.rotation.x) * 0.04;
+    build += (Math.max(want, 0.14) - build) * 0.03;
+    if (scanT >= 0) { scanT += dt / 2.6; U.uScan.value = Y1 + 0.2 - scanT * (Y1 - Y0 + 0.4); if (scanT > 1) { scanT = -1; U.uScan.value = 9; } }
+    U.uTime.value = t * (state === 'thinking' ? 1.6 : 1);
+    U.uBuild.value = build;
+    U.uAmp.value = smooth;
+    U.uAlert.value += ((state === 'alert' ? 1 : 0) - U.uAlert.value) * 0.1;
+    colA.lerp(tA, 0.06); colB.lerp(tB, 0.06);
+    rings.forEach((r, i) => { const s = 1 + smooth * 0.35 * (i + 1) * 0.5 + Math.sin(t * 1.4 - i) * 0.02; r.scale.set(s, 1, s); r.material.color.copy(colA); r.rotation.y = t * (0.1 + i * 0.05); });
+    root.rotation.y += ((mouse.x * 0.9) - root.rotation.y) * 0.04;
+    root.rotation.y += Math.sin(t * 0.3) * 0.0009;
+    root.rotation.x += (mouse.y * 0.18 - root.rotation.x) * 0.04;
     renderer.render(scene, camera);
   }
-  if (reduced) frame(last + 16); else renderer.setAnimationLoop(frame);
+  if (reduced) { build = want = 0.5; frame(last + 16); } else renderer.setAnimationLoop(frame);
   document.addEventListener('visibilitychange', () => !reduced && renderer.setAnimationLoop(document.hidden ? null : frame));
 
   return {
-    setState(s) { state = PALETTE[s] ? s : 'idle'; target = PALETTE[state].map((c) => new THREE.Color(c)); },
+    setState(s) {
+      const next = PALETTE[s] ? s : 'idle';
+      if (next === 'saved' && state !== 'saved') { want = 1; if (!reduced) scanT = 0; }
+      state = next;
+      tA = new THREE.Color(PALETTE[state][0]); tB = new THREE.Color(PALETTE[state][1]);
+    },
     setLevel(v) { level = v; },
+    setProgress(p) { if (state !== 'saved') want = Math.max(0, Math.min(1, p)) * 0.92; },
+    reset() { want = 0; build = Math.min(build, 0.14); scanT = -1; U.uScan.value = 9; },
   };
 }

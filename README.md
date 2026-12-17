@@ -134,3 +134,15 @@ app/
 static/              browser voice UI and staff dashboard
 tests/               45 tests
 ```
+
+## Keeping token use low
+
+| Setting | Default | Effect |
+|---|---|---|
+| `LLM_MAX_TOKENS` | 400 | Upper limit on each model reply. Voice answers are short. |
+| `LLM_REASONING_EFFORT` | low | For `gpt-oss` models only; less hidden reasoning per turn. |
+| `HISTORY_TURNS` | 4 | Web calls send the last N caller turns plus a short state note (chart so far, record found, verified). The full transcript stays on the server for the safety guard. Phone calls always send everything. `0` turns this off. |
+| `DAILY_TOKEN_BUDGET` | 0 (off) | Stops model calls for the rest of the UTC day once reached. Set it on any public deployment. |
+| `DAILY_STT_CLIPS` | 0 (off) | Same idea for speech-to-text clips. |
+
+Spoken replies use the browser's own text-to-speech, which costs no tokens. `/api/health` shows `tokens_today`, and each `/api/chat` response includes the call's running `tokens`. These counters live in memory and reset on restart. The savings have not been measured against a live model yet.

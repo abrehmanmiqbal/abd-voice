@@ -14,6 +14,8 @@ services:
     build: .
     env_file: [.env]
     environment:
+      PORT: "8000"
+      SEED_DEMO_PATIENTS: "0"
       DATABASE_URL: postgresql+psycopg2://abd:abd@db:5432/abd_voice
     depends_on:
       db: {condition: service_healthy}

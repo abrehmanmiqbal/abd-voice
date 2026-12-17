@@ -33,6 +33,12 @@ class Settings:
     stt_model: str = field(
         default_factory=lambda: os.environ.get("STT_MODEL") or os.environ.get("GROQ_WHISPER_MODEL", "whisper-large-v3-turbo")
     )
+    # Cost controls
+    llm_max_tokens: int = field(default_factory=lambda: int(os.environ.get("LLM_MAX_TOKENS", "400")))
+    llm_reasoning_effort: str = field(default_factory=lambda: os.environ.get("LLM_REASONING_EFFORT", "low"))
+    history_turns: int = field(default_factory=lambda: int(os.environ.get("HISTORY_TURNS", "4")))
+    daily_token_budget: int = field(default_factory=lambda: int(os.environ.get("DAILY_TOKEN_BUDGET", "0")))
+    daily_stt_clips: int = field(default_factory=lambda: int(os.environ.get("DAILY_STT_CLIPS", "0")))
     llm_timeout_s: float = field(default_factory=lambda: float(os.environ.get("LLM_TIMEOUT_S", "30")))
     llm_max_retries: int = field(default_factory=lambda: int(os.environ.get("LLM_MAX_RETRIES", "2")))
 

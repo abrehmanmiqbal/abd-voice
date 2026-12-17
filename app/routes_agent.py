@@ -51,6 +51,7 @@ async def chat(body: ChatIn):
         "emergency": turn.emergency,
         "chart": session.chart,
         "invalid": session.invalid,
+        "tokens": session.tokens,
         "stage": agent.stage_of(session, turn.reply, turn.result is not None),
     }
 
@@ -86,4 +87,6 @@ def health():
         "twilio_signatures": bool(s.twilio_auth_token),
         "database": "postgres" if s.database_url.startswith("postgres") else "sqlite",
         "active_sessions": len(store),
+        "tokens_today": llm.meter.tokens,
+        "token_budget": s.daily_token_budget or None,
     }
