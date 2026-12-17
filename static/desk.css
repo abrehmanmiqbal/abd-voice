@@ -1,6 +1,6 @@
-@font-face{font-family:"Instrument Serif";src:url(/static/vendor/instrument-serif-latin-400-normal.woff2) format("woff2");font-display:swap}
-@font-face{font-family:"Instrument Serif";font-style:italic;src:url(/static/vendor/instrument-serif-latin-400-italic.woff2) format("woff2");font-display:swap}
-@font-face{font-family:"Inter V";src:url(/static/vendor/inter-latin-wght-normal.woff2) format("woff2");font-weight:100 900;font-display:swap}
+@font-face{font-family:"Instrument Serif";src:url(vendor/instrument-serif-latin-400-normal.woff2) format("woff2");font-display:swap}
+@font-face{font-family:"Instrument Serif";font-style:italic;src:url(vendor/instrument-serif-latin-400-italic.woff2) format("woff2");font-display:swap}
+@font-face{font-family:"Inter V";src:url(vendor/inter-latin-wght-normal.woff2) format("woff2");font-weight:100 900;font-display:swap}
 :root{--bg:#03060c;--ink:#e9f2ff;--mute:#8296b8;--line:rgba(160,200,255,.14);--glass:rgba(10,18,32,.55);--cy:#3fd0ff;--ok:#3ef0b0;--coral:#ff5470;
 --serif:"Instrument Serif",Georgia,serif;--sans:"Inter V",system-ui,-apple-system,"Segoe UI",sans-serif;--mono:ui-monospace,SFMono-Regular,Consolas,monospace}
 *{box-sizing:border-box}html{color-scheme:dark}[hidden]{display:none!important}

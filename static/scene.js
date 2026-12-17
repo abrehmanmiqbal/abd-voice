@@ -1,6 +1,6 @@
 // The patient hologram: a human figure made of light particles. It assembles from the bottom up as the
 // intake chart fills, ripples with the voice, and gets a scan sweep when the record is saved.
-import * as THREE from '/static/vendor/three.module.js';
+import * as THREE from './vendor/three.module.js';
 
 const PALETTE = {
   idle: ['#3fd0ff', '#1c5cff'], listening: ['#5ee0ff', '#2a7bff'], thinking: ['#9a8cff', '#4a49d8'],

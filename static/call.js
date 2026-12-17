@@ -1,4 +1,4 @@
-import { createScene } from '/static/scene.js';
+import { createScene } from './scene.js';
 
 const $ = (s) => document.getElementById(s);
 const scene = createScene($('core'));
@@ -441,7 +441,7 @@ $('confirmRow').onclick = (e) => {
 };
 
 reset();
-fetch('/api/config')
+fetch('api/config')
   .then((r) => r.json())
   .then((c) => {
     $('brand').textContent = c.brand;
@@ -452,5 +452,13 @@ fetch('/api/config')
       $('startCall').disabled = $('startTap').disabled = true;
       $('demo').className = 'btn primary';
     }
+  })
+  .catch(() => {
+    // no backend (for example the static GitHub Pages copy): only the scripted demo can run
+    $('health').classList.add('warn');
+    $('healthText').textContent = 'Demo mode';
+    $('startCall').disabled = $('startTap').disabled = true;
+    $('demo').className = 'btn primary';
+    document.querySelector('.navlink').hidden = true;
   });
 if (new URLSearchParams(location.search).has('demo')) demo();
